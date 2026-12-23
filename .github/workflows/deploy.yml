@@ -1,4 +1,4 @@
-name: Deploy to Render
+name: Build and Deploy
 
 on:
   workflow_run:
@@ -8,13 +8,36 @@ on:
     branches: [main]
 
 jobs:
-  deploy:
-    name: Trigger Render Deploy
+  build-and-deploy:
+    name: Build Image & Deploy to Render
     runs-on: ubuntu-latest
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    permissions:
+      contents: read
+      packages: write
 
     steps:
-      - name: Call Render Deploy Hook
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/money-php:latest
+
+      - name: Trigger Render Deploy
         env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-        run: curl -fsSL "$RENDER_DEPLOY_HOOK"
+          RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$RENDER_HOOK" ]; then
+            curl -fsSL "$RENDER_HOOK"
+          fi
